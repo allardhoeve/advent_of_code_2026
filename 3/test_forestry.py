@@ -1,5 +1,5 @@
 
-from forestry import Grid
+from forestry import Grid, Tree
 
 
 def _form_grid(filename: str) -> (Grid, int):
@@ -20,7 +20,7 @@ def test_grid_size():
 def test_get_all_trees():
     grid, squares = _form_grid("samples/1")
 
-    assert grid.get_all_trees() == [(0, 0), (0, 4), (4, 0), (4, 4)]
+    assert grid.get_all_trees() == {Tree(0, 0), Tree(0, 4), Tree(4, 0), Tree(4, 4)}
 
 
 def test_sample_1():
@@ -59,4 +59,43 @@ def test_sample_6():
     assert grid.count_squares() == squares
 
 
+def test_rotated_sample_1():
+    grid, squares = _form_grid("samples/rot1")
 
+    assert grid.count_squares_rotated() == squares
+
+
+def test_rotated_sample_2():
+    grid, squares = _form_grid("samples/rot2")
+
+    assert grid.count_squares_rotated() == squares
+
+
+def test_rotated_sample_3():
+    grid, squares = _form_grid("samples/rot3")
+
+    assert grid.count_squares_rotated() == squares
+
+
+def test_rotated_sample_4():
+    grid, squares = _form_grid("samples/rot4")
+
+    assert grid.count_squares_rotated() == squares
+
+
+def test_rotated_sample_5():
+    grid, squares = _form_grid("samples/rot5")
+
+    assert grid.count_squares_rotated() == squares
+
+
+def test_rotated_sample_6():
+    grid, squares = _form_grid("samples/rot6")
+
+    assert grid.count_squares_rotated() == squares
+
+
+def test_rotated_sample_7():
+    grid, squares = _form_grid("samples/rot7")
+
+    assert grid.count_squares_rotated() == squares
