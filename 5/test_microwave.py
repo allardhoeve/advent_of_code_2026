@@ -37,9 +37,6 @@ def test_append():
     assert Append("8").execute(8) == 88
     assert Append("8").execute(1) == 18
 
-    with pytest.raises(ValueError):
-        assert Append("aap")
-
 
 def test_replace():
     assert Replace("1->9").execute(0) == 0
@@ -61,9 +58,3 @@ def test_divide():
 
     assert Divide("/3").execute(6) == 2
     assert Divide("/3").execute(5) == 1  # round down
-
-    with pytest.raises(ValueError):
-        assert Divide("/aap")
-
-    with pytest.raises(ValueError):
-        assert Divide("/0").execute(5) == 0

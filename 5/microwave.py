@@ -22,14 +22,9 @@ class Operation:
     def parse_instruction(self):
         raise NotImplementedError()
 
-    def assert_numeric(self, value):
-        if not value.isnumeric():
-            raise ValueError(f"Instruction for {self.__class__.__name__} should be numeric, got {self.instruction}")
-
 
 class Append(Operation):
     def parse_instruction(self):
-        self.assert_numeric(self.instruction)
         self._value = int(self.instruction)
 
     def execute(self, value: int) -> int:
@@ -41,10 +36,7 @@ class Backspace(Operation):
         pass
 
     def execute(self, value: int) -> int:
-        if value <= 9:
-            return 0
-
-        return int(str(value)[:-1])
+        return value // 10
 
 
 class Octal(Operation):
@@ -57,25 +49,14 @@ class Octal(Operation):
 
 class Divide(Operation):
     def parse_instruction(self):
-        if not self.instruction.startswith("/"):
-            raise ValueError(f"Instruction for Divide should start with /, got {self.instruction}")
-
-        self.assert_numeric(self.instruction[1:])
         self._value = int(self.instruction[1:])
 
-        if self._value == 0:
-            raise ValueError(f"Can never divide by zero, got {self.instruction}")
-
     def execute(self, value: int) -> int:
-        return int(value / self._value)
+        return value // self._value
 
 
 class Multiply(Operation):
     def parse_instruction(self):
-        if not self.instruction.startswith("*"):
-            raise ValueError(f"Instruction for Multiply should start with *, got {self.instruction}")
-
-        self.assert_numeric(self.instruction[1:])
         self._value = int(self.instruction[1:])
 
     def execute(self, value: int) -> int:
@@ -86,12 +67,7 @@ class Replace(Operation):
     _value = None
 
     def parse_instruction(self):
-        if "->" not in self.instruction:
-            raise ValueError(f"Instruction for Replace should contain -> , got {self.instruction}")
-
         self._value = self.instruction.split("->", 1)
-        self.assert_numeric(self._value[0])
-        self.assert_numeric(self._value[1])
 
     def execute(self, value: int) -> int:
         return int(str(value).replace(self._value[0], self._value[1]))
@@ -172,10 +148,6 @@ def part2(operations):
     print(f"I've seen {len(seen_numbers)} distinct numbers")
     print(f"I've performed {num_operations} operations")
     print(f"The sum of all reachable numbers is: {sum(seen_numbers)}")
-
-
-
-
 
 
 if __name__ == "__main__":
