@@ -12,7 +12,6 @@ waypoints = {"r": 1,
 
 
 def get_distance(a: str, b: str) -> str:
-
     try:
         origin = waypoints[a]
         destination = waypoints[b]
@@ -26,24 +25,19 @@ def get_distance(a: str, b: str) -> str:
 
 def run_course(course: str):
     current_waypoint = "r"
-    current_course_position = 0
     distance_traveled = 0
 
-    while (True):
-        if (current_course_position >= len(course)):
-                print(f"Reached end of course. Total distance traveled: {distance_traveled}")
-                break
-        
+    for instruction in course:
         # fetch where we are headed, then measure the distance to there
-        instruction = course[current_course_position]
         distance = get_distance(current_waypoint, instruction)
         distance_traveled += distance
 
-        print(f"Found instruction {instruction} at position {current_course_position}, distance is {distance}, total distance traveled is {distance_traveled}")
+        print(f"Found instruction {instruction}, distance is {distance}, total distance traveled is {distance_traveled}")
 
         # now set the course and current waypoint
-        current_course_position += 1
         current_waypoint = instruction
+
+    print(f"Reached end of course. Total distance traveled: {distance_traveled}")
 
 
 if __name__ == "__main__":
