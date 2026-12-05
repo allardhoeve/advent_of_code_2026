@@ -1,6 +1,7 @@
 #!/usr/bin/python3
 import re
 import sys
+from datetime import time, datetime, timezone
 from itertools import cycle, product
 from typing import List, Generator
 
@@ -25,8 +26,10 @@ from typing import List, Generator
 # - The get_letters output should maybe keep letters in order. This may be slightly more efficient
 
 
-def get_letters(barcode: str) -> set[str]:
-    return set(re.sub(r"\?", "", barcode))
+def get_letters(barcode: str) -> List[str]:
+    letters = set(barcode)
+    letters.discard("?")
+    return list(letters)
 
 
 def get_sections(barcode: str) -> List[str]:
@@ -45,9 +48,13 @@ def get_patterns(barcode: str) -> Generator[str]:
         raise StopIteration
 
     for pattern_length in range(1, len(barcode) + 1):
+        time_start = datetime.now(timezone.utc).timestamp()
         print(f"At pattern length {pattern_length}")
         for combo in product(letters, repeat=pattern_length):
             yield "".join(combo)
+        time_end = datetime.now(timezone.utc).timestamp()
+        time_taken = time_end - time_start
+        print(f" - Section took {time_taken} seconds")
 
 
 def get_shortest_pattern(barcode: str) -> str:
@@ -60,9 +67,54 @@ def get_shortest_pattern(barcode: str) -> str:
     raise RuntimeError(f"No matching pattern found for {barcode} in {count} patterns")
 
 
+def split_interleaved_lists(s, x):
+    return [s[i::x] for i in range(x)]
+
+
+def chunk_analysis(barcode: str) -> str:
+    letters = get_letters(barcode)
+
+    if not letters:
+        return "r"
+
+    if len(letters) == 1:
+        return letters[0]
+
+    print("----------------")
+    print(f"Starting chunk analysis for {barcode}")
+
+    for length in range(2, len(barcode) + 1):
+        chunks = split_interleaved_lists(barcode, length)
+
+        def check_chunk(chunk: List[str]) -> bool:
+            first_letter = next((l for l in chunk if l != "?"), "?")
+            return all(l == first_letter or l == "?" for l in chunk)
+
+        print(f" - Chunk length {length}")
+        pattern = ""
+        pattern_correct = True
+
+        for chunk in chunks:
+            first_letter = next((l for l in chunk if l != "?"), "?")
+            pattern += first_letter
+            chunk_correct = check_chunk(chunk)
+
+            if not chunk_correct:
+                pattern_correct = False
+                break
+
+            print(f"\t{chunk} - {first_letter} - {chunk_correct}")
+
+        if pattern_correct:
+            print(f"Pattern is {pattern}")
+            return pattern
+
+    raise ValueError("No pattern found")
+
+
 if __name__ == "__main__":
     if len(sys.argv) > 1:
-        print(get_shortest_pattern(sys.argv[1]))
+        print(chunk_analysis(sys.argv[1]))
         sys.exit(0)
 
     with open("input.long") as fh:
@@ -70,10 +122,11 @@ if __name__ == "__main__":
 
         for line in fh:
             _barcode = line.strip()
-            pattern = get_shortest_pattern(_barcode)
+            pattern = chunk_analysis(_barcode)
 
             instruction_count += len(pattern)
 
             print(f"Barcode: {_barcode} has shortest pattern: {pattern}")
+
 
     print(f"--- Total instructions: {instruction_count}")
