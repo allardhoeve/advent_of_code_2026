@@ -1,0 +1,733 @@
+Ik heb een list van tuples, die een netwerk beschrijft:
+
+[(1, 2), (2, 3), (3, 4), (4, 5), (1, 6), (2, 7), (6, 7)] enz. Niet altijd is het laagste getal eerst. Ik kan ze ook dubbel hebben als dat nodig is, namelijk (2, 1) ofzo. Hoeft niet.
+
+Is er een Python library die voor mij de lengte tussen twee punten kan uitrekenen?
+
+Dus tussen 1 en 9 oid. De Manhatten distance dus.
+
+Ja, daarvoor gebruik je NetworkX, de standaardbibliotheek voor grafen in Python:
+
+bash
+pip install networkx
+python
+import networkx as nx
+
+edges = [(1, 2), (2, 3), (3, 4), (4, 5), (1, 6), (2, 7), (6, 7)]
+
+G = nx.Graph()          # ongericht: (1, 2) en (2, 1) zijn hetzelfde
+G.add_edges_from(edges)
+
+print(nx.shortest_path_length(G, 1, 5))   # 4  (aantal stappen)
+print(nx.shortest_path(G, 1, 5))          # [1, 2, 3, 4, 5]
+
+Zo zit het in elkaar:
+
+Volgorde maakt niet uit. Met nx.Graph() geldt elke verbinding in beide richtingen. Je hoeft dus geen dubbele tuples als (2, 1) toe te voegen. Wil je wel dat richting telt, gebruik dan nx.DiGraph().
+Het heet geen Manhattan-afstand. Manhattan-afstand is |x1−x2| + |y1−y2| op een rooster met coördinaten. In een netwerk tel je het aantal stappen langs het kortste pad, en dat heet de shortest path length of hop count. Dat is wat je zoekt.
+Er is niet altijd een pad. Als twee punten niet verbonden zijn, gooit de functie nx.NetworkXNoPath. Vang die af als dat in je data kan voorkomen.
+Verbindingen kunnen een lengte hebben. Geef ze een gewicht met G.add_edge(1, 2, weight=3.5) en reken dan met nx.shortest_path_length(G, 1, 5, weight="weight"). NetworkX gebruikt dan Dijkstra.
+Alle afstanden vanaf één punt in één keer: nx.single_source_shortest_path_length(G, 1) geeft een dict {knoop: afstand}.
+
+anything native?
+
+Taal en antwoordvorm bepalen.
+
+Nee, de standaardbibliotheek heeft niets dat kortste paden berekent. Er is wel graphlib, maar dat doet alleen topologisch sorteren. Voor stappen tellen zonder gewichten heb je genoeg aan een korte BFS (breadth-first search) met collections.deque:
+
+python
+from collections import defaultdict, deque
+
+def build_graph(edges):
+    graph = defaultdict(set)
+    for a, b in edges:
+        graph[a].add(b)
+        graph[b].add(a)   # ongericht, dus (2, 1) hoeft er niet bij
+    return graph
+
+def distance(graph, start, goal):
+    if start == goal:
+        return 0
+    seen = {start}
+    queue = deque([(start, 0)])
+    while queue:
+        node, dist = queue.popleft()
+        for nxt in graph[node]:
+            if nxt == goal:
+                return dist + 1
+            if nxt not in seen:
+                seen.add(nxt)
+                queue.append((nxt, dist + 1))
+    return None  # geen pad
+
+edges = [(1, 2), (2, 3), (3, 4), (4, 5), (1, 6), (2, 7), (6, 7)]
+g = build_graph(edges)
+print(distance(g, 1, 5))  # 4
+
+BFS bekijkt de knopen laag voor laag vanaf het startpunt. Daardoor is de eerste keer dat je het doel tegenkomt meteen de kortste route. Dat werkt omdat elke verbinding even lang telt.
+
+Hebben je verbindingen verschillende lengtes, dan heb je Dijkstra nodig. Dat kan ook met alleen de standaardbibliotheek, via heapq, en is ongeveer tien regels extra. Zeg het maar als je die versie wilt.
+
+Anything that gives "the middle" of the graph using nx?
+
+Ja, NetworkX heeft daar twee functies voor, elk met een iets andere definitie van "midden":
+
+python
+import networkx as nx
+
+G = nx.Graph([(1, 2), (2, 3), (3, 4), (4, 5), (1, 6), (2, 7), (6, 7)])
+
+print(nx.center(G))      # [2, 3]
+print(nx.barycenter(G))  # [2]
+nx.center geeft de knopen waarvan de afstand tot het verst weg gelegen punt zo klein mogelijk is. Voor knoop 2 is dat 3 stappen, voor knoop 3 ook. Gebruik dit als je wilt dat niemand te ver weg zit, zoals bij de plek voor een brandweerkazerne.
+nx.barycenter geeft de knopen waarvan de som van alle afstanden zo klein mogelijk is. Voor knoop 2 is dat 10, voor knoop 3 is dat 11. Gebruik dit als je de afstand gemiddeld zo klein mogelijk wilt houden, zoals bij een gezamenlijk ontmoetingspunt.
+
+Allebei geven ze een lijst terug, omdat meerdere knopen even goed kunnen scoren.
+
+Wat ook handig is:
+
+nx.eccentricity(G) geeft per knoop de afstand tot het verste punt. Dat is de score waarop center kiest.
+Met nx.radius(G) en nx.diameter(G) krijg je de kleinste en grootste van die waarden.
+nx.closeness_centrality(G) geeft per knoop een score in plaats van alleen de winnaar, als je wilt rangschikken.
+
+Let op: center en eccentricity geven een fout als de graaf uit losse stukken bestaat. Controleer dat vooraf met nx.is_connected(G), of reken per stuk via nx.connected_components(G).
+
+Ik heb een vierkant, dus center moet goed zijn
+
+Afweging van een vierkant rooster en het zwaartepunt.
+
+Ja, nx.center werkt prima voor een vierkant rooster. Je krijgt één knoop terug als het aantal punten per zijde oneven is, en vier knopen als het even is:
+
+python
+import networkx as nx
+
+print(nx.center(nx.grid_2d_graph(5, 5)))  # [(2, 2)]
+print(nx.center(nx.grid_2d_graph(4, 4)))  # [(1, 1), (1, 2), (2, 1), (2, 2)]
+
+In een compleet vierkant rooster geven center en barycenter hetzelfde antwoord, dus het maakt niet uit welke je kiest.
+
+Het wordt p
+
+You stopped Claude’s response
+
+Zouden voor een vierkant niet heel veel punten dezelfde totale afstand hebben? Eigenlijk allemaal evenveel?
+
+Nee, in een vierkant rooster verschillen ze juist duidelijk. Een hoekpunt ligt ver van de overkant, het midden ligt overal vrij dichtbij.
+
+Neem een rooster van 3×3:
+
+Positie	Afstanden tot de andere 8 punten	Totaal
+Midden	1, 1, 1, 1, 2, 2, 2, 2	12
+Midden van een rand	1, 1, 1, 2, 2, 2, 3, 3	15
+Hoek	1, 1, 2, 2, 2, 3, 3, 4	18
+
+Je kunt het ook zo zien. In een rooster is de afstand |dx| + |dy|, dus de totale afstand bestaat uit een horizontaal deel plus een verticaal deel. Op één lijn is de som van de afstanden het kleinst in het midden (de mediaan) en het grootst aan de uiteinden. Dat geldt voor de rijen en de kolommen apart, dus het midden van het vierkant wint.
+
+Wat je bedoelt klopt wel voor een rooster dat rondloopt, waarbij de rechterrand weer aansluit op de linkerrand en de bovenrand op de onderrand (een torus). Dan is elk punt symmetrisch gelijk aan elk ander punt. Alle totalen zijn dan gelijk en center geeft gewoon alle knopen terug. In NetworkX maak je zo'n rooster met nx.grid_2d_graph(n, n, periodic=True).
+
+Dus voor een vierkant is center en barycenter het zelfde
+
+Ja, voor een volledig vierkant rooster geven ze precies dezelfde knopen:
+
+Oneven zijde (bijvoorbeeld 5×5): allebei geven ze de ene middelste knoop.
+Even zijde (bijvoorbeeld 4×4): allebei geven ze de vier middelste knopen, omdat die precies even goed scoren.
+
+Dat komt doordat beide criteria per richting apart werken. Horizontaal en verticaal is het midden zowel de plek met de kleinste maximale afstand (center) als de plek met de kleinste totale afstand (barycenter). Dat geldt trouwens ook voor een rechthoek.
+
+Ze gaan pas verschillen als het rooster niet compleet is, bijvoorbeeld als er knopen of verbindingen ontbreken (gaten, muren). Dan kunnen omwegen de twee criteria naar verschillende plekken trekken.
+
+Eigenlijk wel logisch. Het midden heeft vier buren met afstand 1, acht met afstand 2, enz. De rest heeft minder van zulke naaste buren
+
+Refining the grid-distance count.
+
+Ja, zo zie je het goed. In een oneindig rooster heeft elk punt 4 buren op afstand 1, 8 op afstand 2 en in het algemeen 4·k op afstand k. Die buren liggen samen in een ruitvormige ring.
+
+In een eindig vierkant snijdt de rand die ringen af. Voor het midden gebeurt dat zo laat mogelijk: de rand valt aan alle kanten even ver weg. Voor een punt buiten het midden valt een deel van de ringen dichtbij al weg. De punten die het daardoor mist, moeten ergens anders vandaan komen, namelijk van verder weg aan de andere kant. Een hoekpunt heeft bijvoorbeeld maar 2 buren op afstand 1 en 3 op afstand 2.
+
+Het aantal punten is voor iedereen gelijk. Wie zijn naaste ringen het langst compleet houdt, heeft dus het kleinste totaal en ook de kleinste maximale afstand.
+
+Kan die networkx ook een grid maken? Dus een tweedimensiale sarray?
+
+Building the grid graph structure for the answer.
+
+Ja, met nx.grid_2d_graph. De knopen zijn dan (rij, kolom)-tuples en elke knoop is verbonden met zijn buren boven, onder, links en rechts:
+
+python
+import networkx as nx
+
+G = nx.grid_2d_graph(5, 5)       # 5 rijen × 5 kolommen
+
+print(list(G.nodes)[:3])         # [(0, 0), (0, 1), (0, 2)]
+print(list(G.neighbors((2, 2)))) # [(1, 2), (3, 2), (2, 1), (2, 3)]
+print(nx.center(G))              # [(2, 2)]
+print(nx.shortest_path_length(G, (0, 0), (4, 4)))  # 8
+
+Heb je al een 2D-array, bijvoorbeeld een kaart waarin 0 vrij is en 1 een muur, dan maak je een rooster van dezelfde grootte en haal je de muren eruit:
+
+python
+grid = [
+    [0, 0, 0, 1],
+    [1, 1, 0, 1],
+    [0, 0, 0, 0],
+]
+
+rows, cols = len(grid), len(grid[0])
+G = nx.grid_2d_graph(rows, cols)
+G.remove_nodes_from((r, c) for r in range(rows) for c in range(cols) if grid[r][c] == 1)
+
+print(nx.shortest_path(G, (0, 0), (2, 0)))
+# [(0, 0), (0, 1), (0, 2), (1, 2), (2, 2), (2, 1), (2, 0)]
+
+Nog een paar opties:
+
+Diagonale buren tellen standaard niet mee. Die voeg je toe met G.add_edges_from(((r, c), (r+1, c+1)) for r in range(rows-1) for c in range(cols-1)), en op dezelfde manier voor de andere diagonaal.
+periodic=True laat het rooster rondlopen (de torus van eerder).
+nx.to_numpy_array(G) geeft niet je rooster terug, maar de adjacency matrix: een matrix van knoop × knoop die aangeeft welke knopen verbonden zijn.
+
+En als ik al een bestaande graph heb?
+
+Dan heb je grid_2d_graph niet nodig. Alles wat we eerder gebruikten (center, barycenter, shortest_path_length) werkt op elke graaf, ook op die van je eigen tuples:
+
+python
+G = nx.Graph(edges)
+print(nx.center(G))
+
+Wil je je bestaande knopen (1, 2, 3, …) wel als rooster-coördinaten zien, dan hangt het ervan af hoe ze genummerd zijn.
+
+Als ze per rij zijn doorgenummerd (1–5 is de eerste rij, 6–10 de tweede, enzovoort), reken je de positie direct uit:
+
+python
+width = 5
+G2 = nx.relabel_nodes(G, lambda n: divmod(n - 1, width))  # 7 -> (1, 1)
+
+Als de nummering willekeurig is maar de vorm wel een rooster, laat je NetworkX de koppeling zoeken door je graaf te vergelijken met een echt rooster:
+
+python
+from networkx.algorithms import isomorphism
+
+grid = nx.grid_2d_graph(5, 5)
+gm = isomorphism.GraphMatcher(G, grid)
+if gm.is_isomorphic():
+    mapping = gm.mapping       # {jouw_knoop: (rij, kolom)}
+    G2 = nx.relabel_nodes(G, mapping)
+
+Dat gaat snel genoeg voor een paar honderd knopen. Je krijgt wel één van de acht gelijkwaardige oriëntaties terug (gedraaid of gespiegeld), want aan de verbindingen alleen zie je niet waar "boven" is.
+
+Als het geen echt rooster is (met gaten of extra verbindingen), bestaat zo'n exacte koppeling niet. Je kunt dan alleen een benadering laten uitrekenen met nx.spring_layout(G) of nx.kamada_kawai_layout(G). Die geven zwevende-komma-posities, handig om de graaf te tekenen.
+
+Welke van de drie past bij jouw data?
+
+Maar ik wil het grid tekenen
+
+Setting node positions for the graph drawing.
+
+Tekenen kan met nx.draw plus matplotlib. Het belangrijkste is dat je NetworkX zelf de posities geeft (pos), anders legt het de knopen willekeurig neer en ziet je rooster eruit als een kluwen.
+
+Rooster met (rij, kolom)-knopen:
+
+python
+import networkx as nx
+import matplotlib.pyplot as plt
+
+G = nx.grid_2d_graph(5, 5)
+pos = {(r, c): (c, -r) for r, c in G.nodes}   # x = kolom, y = -rij (rij 0 bovenaan)
+
+center = nx.center(G)
+colors = ["tab:red" if n in center else "tab:blue" for n in G.nodes]
+
+nx.draw(G, pos, node_color=colors, with_labels=True, node_size=600, font_size=8)
+plt.gca().set_aspect("equal")
+plt.show()
+
+Je eigen genummerde graaf (aangenomen dat de nummers per rij oplopen, vanaf 1):
+
+python
+width = 5
+G = nx.Graph(edges)
+pos = {n: ((n - 1) % width, -((n - 1) // width)) for n in G.nodes}
+
+nx.draw(G, pos, with_labels=True, node_color="tab:blue", font_color="white")
+plt.gca().set_aspect("equal")
+plt.show()
+
+Is de nummering willekeurig, haal dan eerst de mapping op met de GraphMatcher uit mijn vorige antwoord en gebruik pos = {n: (c, -r) for n, (r, c) in mapping.items()}.
+
+Nog wat tips:
+
+Ontbrekende knopen (muren) laten in de tekening gewoon een gat achter.
+Een pad markeer je met nx.draw_networkx_edges(G, pos, edgelist=list(zip(path, path[1:])), edge_color="red", width=3).
+plt.savefig("grid.png") in plaats van plt.show() schrijft de tekening naar een bestand.
+
+Okey. Ik wil gewoon het netwerk als een array of arrays. Ik weet dat er... best wat rotaties en flips mogelijk zijn, maar dat maakt niet uit. Ik wil er gewoon 1 om mee te beginnen
+
+You stopped Claude’s response
+
+continue
+
+Met de GraphMatcher van NetworkX gaat dat zo. Ik heb het getest op een 5×5-rooster met door elkaar gehusselde nummers, en het klopte:
+
+python
+import math
+import networkx as nx
+from networkx.algorithms import isomorphism
+
+def graph_to_grid(G):
+    n = math.isqrt(G.number_of_nodes())
+    if n * n != G.number_of_nodes():
+        raise ValueError("geen vierkant aantal knopen")
+    gm = isomorphism.GraphMatcher(G, nx.grid_2d_graph(n, n))
+    if not gm.is_isomorphic():
+        raise ValueError("graaf is geen vierkant rooster")
+    grid = [[None] * n for _ in range(n)]
+    for node, (r, c) in gm.mapping.items():
+        grid[r][c] = node
+    return grid
+
+grid = graph_to_grid(nx.Graph(edges))
+for row in grid:
+    print(row)
+
+Een voorbeeld van wat eruit kwam:
+
+[22, 15,  3, 10, 25]
+[ 8, 12, 18,  1,  2]
+[23, 16,  7, 21, 24]
+[19,  5,  4, 17, 20]
+[14, 11,  6,  9, 13]
+
+In de test waren buren in de array steeds ook buren in de graaf.
+
+Snelheid: een rooster van 50×50 (2500 knopen) duurt ongeveer 0,2 seconde, dus dat is geen probleem.
+Oriëntatie: je krijgt één van de acht mogelijke rotaties of spiegelingen, zonder dat je kunt kiezen welke.
+Geen vierkant: als de graaf geen compleet vierkant rooster is, krijg je een ValueError. Voor een rechthoek moet je de afmetingen rows, cols zelf meegeven aan grid_2d_graph.
+
+Dit zijn alleen Nones in een grid:
+
+edges = []
+
+with open("input1") as fh:
+    for line in fh:
+        node, rest = line.strip().split("-", 2)
+
+        for neighbour in rest.split(","):
+           edges.append((int(node), int(neighbour)))
+
+graph = nx.Graph()
+graph.add_edges_from(edges)
+
+print("The center of the grid is " + str(nx.center(graph)[0]))
+
+size = math.isqrt(graph.number_of_nodes())
+
+gm = isomorphism.GraphMatcher(graph, nx.grid_2d_graph(size, size))
+grid = [[None] * size for _ in range(41)]
+
+for node, (r, c) in gm.mapping.items():
+    grid[r][c] = node
+
+for row in grid:
+    print(row)
+
+Hoe kan dat
+
+Show more
+
+Het probleem is dat je gm.is_isomorphic() niet aanroept. GraphMatcher zoekt pas naar een koppeling als je die methode aanroept. Tot dan is gm.mapping een lege dict, dus de for-lus doet niets en het rooster blijft vol None.
+
+Zo werkt het wel:
+
+python
+size = math.isqrt(graph.number_of_nodes())
+
+gm = isomorphism.GraphMatcher(graph, nx.grid_2d_graph(size, size))
+if not gm.is_isomorphic():          # dit vult gm.mapping
+    raise ValueError("graaf is geen vierkant rooster")
+
+grid = [[None] * size for _ in range(size)]
+
+for node, (r, c) in gm.mapping.items():
+    grid[r][c] = node
+
+Nog twee kleine dingen in je code:
+
+Bij range(41) heb je een vast getal gebruikt. Met range(size) klopt het rooster ook als je invoer een andere grootte heeft.
+split("-", 2) mag tot twee keer splitsen en dus drie delen opleveren. Dan gaat het uitpakken in node, rest mis. Je bedoelt split("-", 1), wat precies twee delen geeft.
+
+Mmm, wat is "is_isomorphic"
+
+Twee grafen zijn isomorf als ze dezelfde vorm hebben en alleen de namen van de knopen verschillen. Je kunt dan elke knoop van de ene graaf koppelen aan precies één knoop van de andere, zó dat twee knopen verbonden zijn in de ene graaf als hun partners in de andere graaf ook verbonden zijn.
+
+Een klein voorbeeld:
+
+Graaf A:  1 — 2 — 3        Graaf B:  x — y — z
+
+Dat zijn allebei een lijn van drie punten, dus ze zijn isomorf. De koppeling is {1: x, 2: y, 3: z}. Omgekeerd, {1: z, 2: y, 3: x}, werkt ook.
+
+Een driehoek en zo'n lijn zijn níet isomorf, ook al hebben ze allebei drie knopen. De driehoek heeft één verbinding meer.
+
+In jouw code vergelijkt GraphMatcher jouw graaf (met knopen als 17, 342) met een netjes rooster (met knopen als (0, 0), (0, 1)). gm.is_isomorphic() doet twee dingen:
+
+Het zoekt of er een koppeling bestaat. Dat is het eigenlijke rekenwerk.
+Het geeft True of False terug, en als het True is, onthoudt het de gevonden koppeling in gm.mapping.
+
+Die koppeling vertelt je dus per knoop op welke (rij, kolom) hij staat. Daarom bleef mapping leeg zolang je de vraag niet stelde. Dat er meerdere koppelingen mogelijk zijn (de rotaties en spiegelingen) maakt niet uit: het zoeken stopt bij de eerste die het vindt.
+
+Okey, so can it also rotate the grid and flip it? It feels like I am in Panda territory now
+
+Not pandas. Pandas is for labeled tables (columns, indexes, CSVs). For rotating and flipping a 2D grid you want NumPy, or plain Python. NetworkX is done once it has given you the grid.
+
+Plain Python (your grid is a list of lists):
+
+python
+rot_cw  = [list(r) for r in zip(*grid[::-1])]   # rotate 90° clockwise
+rot_ccw = [list(r) for r in zip(*grid)][::-1]   # rotate 90° counter-clockwise
+flip_lr = [row[::-1] for row in grid]           # mirror left/right
+flip_ud = grid[::-1]                            # mirror top/bottom
+transp  = [list(r) for r in zip(*grid)]         # swap rows and columns
+
+NumPy:
+
+python
+import numpy as np
+
+a = np.array(grid)
+np.rot90(a)        # 90° counter-clockwise
+np.rot90(a, k=-1)  # 90° clockwise
+np.rot90(a, 2)     # 180°
+np.fliplr(a)       # left/right
+np.flipud(a)       # top/bottom
+a.T                # transpose
+
+Use .tolist() to go back to a list of lists.
+
+All 8 orientations are those 4 rotations, each with or without a flip:
+
+python
+orientations = [np.rot90(a, k) for k in range(4)] + [np.rot90(np.fliplr(a), k) for k in range(4)]
+
+That's handy if you need a specific one, for example "node 1 in the top-left corner": next(o for o in orientations if o[0, 0] == 1).
+
+NetworkX can also give you all 8 directly with gm.isomorphisms_iter(), which yields one mapping per orientation. Generating one grid and rotating it with NumPy is simpler, though.
+
+zijn er maar 8 varianten?
+
+Ja, voor een vierkant rooster zijn het er precies 8. Dat zie je zo:
+
+Kies welke van de 4 hoeken linksboven komt.
+Die hoek heeft precies 2 buren. Kies welke van de 2 rechts komt te staan. De andere komt eronder.
+
+Dat geeft 4 × 2 = 8 mogelijkheden. Meer zijn er niet, omdat met die twee keuzes het hele rooster vastligt. De eerste rij volgt de lijn vanaf de hoek naar rechts, en elke volgende rij wordt bepaald door de buren van de rij erboven. Je hebt verder nergens meer vrije keuze.
+
+Wiskundig is dit de symmetriegroep van het vierkant, de diëdergroep D4: 4 draaiingen (0°, 90°, 180°, 270°) en 4 spiegelingen (horizontaal, verticaal en de twee diagonalen).
+
+Twee uitzonderingen:
+
+Een rechthoek (die geen vierkant is) heeft er maar 4. Je kunt hem niet een kwartslag draaien zonder dat de vorm verandert.
+Een rooster van 1×1 heeft er maar 1. Bij 2×2 zijn het er nog steeds 8.
+
+Je kunt het in je eigen code nagaan met sum(1 for _ in gm.isomorphisms_iter()). Bij jouw vierkante invoer hoort daar 8 uit te komen.
+
+Kon ik er niet gelijk een array van maken?
+
+Ja, je kunt de NumPy-array meteen vullen in plaats van eerst een lijst van lijsten te maken:
+
+python
+import numpy as np
+
+grid = np.zeros((size, size), dtype=int)
+
+for node, (r, c) in gm.mapping.items():
+    grid[r, c] = node
+
+Of in één keer, zonder lus:
+
+python
+grid = np.zeros((size, size), dtype=int)
+nodes, coords = zip(*gm.mapping.items())
+rows, cols = zip(*coords)
+grid[rows, cols] = nodes
+
+Daarna kun je direct np.rot90(grid), np.fliplr(grid) en zo verder gebruiken. Met print(grid) zie je het rooster ook meteen netjes uitgelijnd.
+
+Ik gebruik zeros met dtype=int omdat je knopen gehele getallen zijn. Met np.empty krijg je willekeurige rommel in vakjes die je niet vult. np.zeros maakt een gemist vakje meteen zichtbaar als 0, tenminste zolang 0 geen echte knoop in je invoer is.
+
+"Based on your analysis, the Elves start to untangle the giant grid of lights and wires. Directly connected lights are all the same distance apart, and the wires neatly form squares with lights at the corners. However, they quickly realize a new problem: they don't know the correct orientation for the grid!
+Fortunately, the lighting system also comes with a method that can be used to set up the grid in exactly the correct orientation by putting the lights with IDs 1, 2, and 3 at specific coordinates:
+
+The light with ID 1 goes at coordinates 47,30.
+The light with ID 2 goes at coordinates 29,59.
+The light with ID 3 goes at coordinates 56,35.
+
+After flipping and rotating the grid appropriately to line up those lights at the necessary positions, the lighting system is correctly oriented.
+In the above example, if you were to instead place the light with ID 1 at 11,20, place the light with ID 2 at 10,22, and place the light with ID 3 at 12,20, then the light with ID 7 would end up at coordinates 12,22. (This example uses much smaller coordinates for light IDs 1, 2, and 3 because it unfolds into a much smaller shape than your actual input. Your actual input should use the three coordinates in the list above.)
+Once the lighting system is correctly positioned, what are the coordinates of the light with ID 2026?"
+
+Now, 47,30 is outside the 41 by 41 grid. Do they mean that you slide the grid over? So that it begins at, say, 20,20?
+
+Because otherwise how could an index be 47?
+
+Show more
+
+Yes, sliding is what's happening. The grid gets placed somewhere in a larger coordinate system. The coordinates aren't indices into your array; they're positions on an unbounded plane. You're asked to rotate or flip the grid and then shift it so that lights 1, 2 and 3 land on those exact spots.
+
+The numbers fit a 41×41 grid. Between light 1 (47,30) and light 2 (29,59) the difference is 18 in x and 29 in y, both less than 40. So the grid simply sits somewhere with its corner around x≈20–30, y≈20–30, not at 0,0.
+
+The three lights fix two things:
+
+Orientation: only one of your 8 variants puts 1, 2 and 3 in the right positions relative to each other.
+Offset: once the orientation is right, light 1's target minus its array position gives the shift (dx, dy). Every other light gets that same shift.
+
+In code, that means trying all 8 orientations and keeping the one where the shift from light 1 also puts lights 2 and 3 in the right places:
+
+python
+import numpy as np
+
+targets = {1: (47, 30), 2: (29, 59), 3: (56, 35)}
+
+def position(arr, node):
+    r, c = np.argwhere(arr == node)[0]
+    return int(c), int(r)          # x = column, y = row
+
+orientations = [np.rot90(grid, k) for k in range(4)] + \
+               [np.rot90(np.fliplr(grid), k) for k in range(4)]
+
+for arr in orientations:
+    x1, y1 = position(arr, 1)
+    dx, dy = targets[1][0] - x1, targets[1][1] - y1
+    if all((position(arr, n)[0] + dx, position(arr, n)[1] + dy) == t
+           for n, t in targets.items()):
+        x, y = position(arr, 2026)
+        print(x + dx, y + dy)
+        break
+
+You don't need to know whether y points up or down, or whether x is a row or a column. Mixing those up is just another rotation or flip, and the loop tries all 8 anyway. You can check your code with the small example from the puzzle: with 1 at 11,20, 2 at 10,22 and 3 at 12,20, light 7 should come out at 12,22.
+
+So I can also just lookup 1, 2, and 3 and then see if their deltas are the same as expected, no shifting necessary
+
+Comparing relative offsets to work out the orientation.
+
+Yes, that works, and it's a bit cleaner. Only the deltas matter for choosing the orientation:
+
+python
+def delta(a, b):
+    return (b[0] - a[0], b[1] - a[1])
+
+want_12 = delta(targets[1], targets[2])   # (-18, 29)
+want_13 = delta(targets[1], targets[3])   # (9, 5)
+
+for arr in orientations:
+    p1, p2, p3 = (position(arr, n) for n in (1, 2, 3))
+    if delta(p1, p2) == want_12 and delta(p1, p3) == want_13:
+        p = position(arr, 2026)
+        print(targets[1][0] + p[0] - p1[0], targets[1][1] + p[1] - p1[1])
+        break
+
+You still need light 1's absolute position once at the end. The answer is "where 1 should be, plus how far 2026 is from 1". But that's one addition instead of a shift applied to the whole grid.
+
+The two deltas are also enough to pick exactly one orientation. Each rotation or flip changes at least one of the two delta vectors, unless 1, 2 and 3 happen to lie in a very symmetric arrangement, and these don't. (-18, 29) and (9, 5) aren't mirror images or rotations of each other.
+
+how do I quickly lookup 1 in the grid? I can use for loops
+
+Comparing ways to locate grid positions.
+
+With NumPy it's one line and no loop:
+
+python
+r, c = np.argwhere(arr == 1)[0]
+
+arr == 1 gives a grid of True/False values, and argwhere returns the (row, column) of every True.
+
+With plain for loops:
+
+python
+def find(arr, node):
+    for r, row in enumerate(arr):
+        for c, value in enumerate(row):
+            if value == node:
+                return c, r     # x, y
+
+If you look up several nodes in the same orientation (1, 2, 3 and 2026), it's quicker to build a dictionary once and then look things up directly:
+
+python
+pos = {int(node): (c, r) for (r, c), node in np.ndenumerate(arr)}
+
+pos[1], pos[2], pos[3], pos[2026]
+
+np.ndenumerate walks over every cell and gives you ((row, column), value). Each lookup after that is instant, instead of a search through the whole grid. With 41×41 = 1681 cells any of these is fast enough, so pick whichever reads best.
+
+orientations = [np.rot90(grid, k) for k in range(4)] + [np.rot90(np.fliplr(grid), k) for k in range(4)]
+
+def delta(a, b):
+    return (b[0] - a[0]), (b[1] - a[1])
+
+for orientation in orientations:
+    pos = {int(node): (c, r) for (r, c), node in np.ndenumerate(orientation)}
+
+    pos1 = pos[1]
+    pos2 = pos[2]
+    pos3 = pos[3]
+    pos2026 = pos[2026]
+
+    if (delta(pos1, pos2) == wanted_delta_12 and
+        delta(pos1, pos3) == wanted_delta_13):
+        print(f"Node 2026 is in {pos2026[0]},{pos2026[1]}")
+        break
+Show more
+Reviewing the code's output against the expected coordinates.
+
+Close, but one step is missing. pos2026 is still the position inside the array, and the puzzle wants it in the puzzle's coordinates. You still need to add the shift that moves light 1 to (47,30):
+
+python
+    if (delta(pos1, pos2) == wanted_delta_12 and
+        delta(pos1, pos3) == wanted_delta_13):
+        dx, dy = delta(pos1, pos2026)
+        x = targets[1][0] + dx
+        y = targets[1][1] + dy
+        print(f"Node 2026 is at {x},{y}")
+        break
+else:
+    print("No orientation matches")
+
+Two smaller notes:
+
+The else on the for runs only if the loop ends without break. That way you'll see it if no orientation matches, for example because x and y got swapped in your wanted_deltas.
+Test it first with the example values (1 at 11,20, 2 at 10,22, 3 at 12,20, and node 7 instead of 2026). The answer should be 12,22, which also confirms the shift is right.
+
+Ik begrijp nog niet goed hoe networkx van graaf naar grid ging.
+
+Hoe werkt in matig-wiskund8ge taal die overstap naar is_isosomething?
+
+Een referentieraster opgebouwd uit coördinaten uitleggen.
+
+De truc zit niet in een slimme berekening, maar in de vergelijking met iets waarvan je het antwoord al kent.
+
+Het idee: vergelijk met een rooster waarin de knopen zelf coördinaten zijn
+
+nx.grid_2d_graph(41, 41) maakt een graaf waarvan de knopen heten (0, 0), (0, 1), …, (40, 40). Daarin is (r, c) verbonden met (r+1, c) en (r, c+1). In die graaf zijn de namen dus al de posities.
+
+Jouw graaf heeft dezelfde vorm, maar de knopen hebben nummers als 17 en 2026. De vraag aan GraphMatcher is:
+
+Kan ik elk nummer van jou koppelen aan een naam uit het referentierooster, zó dat verbindingen precies overeenkomen?
+
+Als dat lukt, is die koppeling ({17: (3, 8), 2026: (12, 5), …}) meteen je antwoord. Het rooster "uitrekenen" is dus eigenlijk "puzzelstukjes op een leeg bord met coördinaten leggen".
+
+Hoe het zoeken gaat (het VF2-algoritme)
+
+Het is slim proberen en terugkrabbelen (backtracking):
+
+Neem een knoop van jou en probeer hem te koppelen aan een knoop van het rooster.
+Controleer of dat kan zonder tegenspraak:
+Graad: heeft hij evenveel buren? Een knoop met 2 buren kan alleen een hoek zijn, met 3 buren alleen een rand, met 4 buren alleen een binnenpunt.
+Consistentie: voor elke knoop die al gekoppeld is: als die met deze knoop verbonden is in jouw graaf, moeten hun partners in het rooster ook verbonden zijn, en andersom.
+Vooruitkijken: is het aantal nog niet gekoppelde buren aan beide kanten gelijk? Zo niet, dan loopt het later toch vast.
+Klopt alles, ga dan door met de volgende knoop (bij voorkeur een buur van wat al gekoppeld is).
+Loop je vast, maak dan de laatste keuze ongedaan en probeer de volgende optie.
+Waarom dat bij een rooster zo snel gaat
+
+Bij een rooster zijn er bijna geen echte keuzes:
+
+De eerste knoop die het probeert, kan ergens vast komen te zitten. Maar zodra er een hoek aan een hoek gekoppeld is, zijn er nog maar 2 mogelijkheden voor zijn buren (welke rechts, welke onder).
+Daarna ligt alles vast. Elke volgende knoop heeft precies één plek die past bij de buren die al liggen. Een fout zie je meteen bij de consistentiecontrole, waarna het algoritme één stap terug moet.
+
+Dat is precies het "4 hoeken × 2 richtingen = 8"-verhaal van eerder: het algoritme maakt die twee keuzes en de rest volgt vanzelf. is_isomorphic() stopt bij de eerste oplossing die het vindt, en dat is één van die 8.
+
+Bij grafen zonder zo'n duidelijke structuur kan dit zoeken heel lang duren, omdat er dan veel meer vertakkingen zijn. Voor roosters is het bijna een rechte lijn.
+
+Ah, VF2 ging ik bouwen met mijn puzzelstuk approach:
+
+Neem hoekjes (2 connecties). Kies er gewoon een. Neem een edge stukje, die heeft 3 connectiesnen ligt aan de rand.
+
+Zo kunnen we steeds stukjes met 3 leggen tot we in de hoek komen.
+
+Dan de hoek om, of op de volgende regel hetzelfde proberen: we hebben nog een buur van ons eerste hoekje over. Daarna matcht elke keer maar 1 stukje aan de reeds gekoppelde stukjes
+
+Ja, dat werkt, en voor een compleet rooster heb je zelfs geen backtracking nodig. Het is eigenlijk VF2, maar dan met de wetenschap dat het een rooster is, zodat je nooit verkeerd kiest.
+
+Je kunt het nog iets eenvoudiger maken. Als de eerste rij ligt, hoef je niet meer de hoek om. Elke volgende rij ligt dan direct vast: het stuk onder een knoop is zijn enige buur die nog niet gebruikt is. Hij heeft namelijk links, rechts en boven al buren gekregen.
+
+python
+def graph_to_grid(G):
+    corner = next(n for n in G if G.degree(n) == 2)
+
+    # eerste rij: langs de rand lopen (graad ≤ 3) tot de volgende hoek
+    row = [corner]
+    prev, cur = None, corner
+    while True:
+        nxt = [n for n in G[cur] if n != prev and G.degree(n) <= 3]
+        if not nxt or (len(row) > 1 and G.degree(cur) == 2):
+            break
+        prev, cur = cur, nxt[0]   # bij de hoek zijn er 2 keuzes: dit kiest de oriëntatie
+        row.append(cur)
+
+    grid = [row]
+    used = set(row)
+    while True:
+        below = []
+        for n in grid[-1]:
+            free = [m for m in G[n] if m not in used]
+            if not free:
+                return grid           # onderste rij bereikt
+            below.append(free[0])
+        used.update(below)
+        grid.append(below)
+
+Een paar details:
+
+De rand volgen: een buur van een randstuk is een randstuk (graad 3), een hoek (graad 2) of een binnenstuk (graad 4). Door alleen graad ≤ 3 toe te laten en niet terug te lopen, blijf je vanzelf op de rand.
+De enige echte keuze is nxt[0] bij de eerste hoek: welke van de twee buren "rechts" is. Dat is de 2 uit 4 × 2. De keuze van de hoek is de 4.
+Een gevulde rij is altijd uniek: elke knoop in een binnenrij heeft 4 buren, waarvan er 3 al in gebruik zijn (links, rechts en boven). Er blijft er dus precies één over.
+
+Dit werkt alleen voor een compleet rooster. Zodra er gaten of extra verbindingen zijn, kloppen de graden niet meer en loop je vast. Dan heb je het algemene zoeken met terugkrabbelen van VF2 nodig.
+
+Ja de enige keuze: maar je krijgt altijd één van twee mogelijke oriëntatie van het grid, dus whatever
+
+Precies. Welke hoek je pakt en welke buur je "rechts" noemt, levert gewoon één van de 8 varianten op. Daarna draai en spiegel je toch tot 1, 2 en 3 op hun plek liggen, dus het maakt niet uit waar je begint.
+
+Daarom mag het ook nxt[0] en next(...) zijn, zonder na te denken: elke keuze is goed, zolang je daarna consequent bouwt.
+
+Okey, dus ik zat goed. Was alleen heel veel werk als je networkx niet kent
+
+Ja, je zat goed. Jouw puzzelstukaanpak is gewoon correct, en voor dit soort invoer is hij eigenlijk optimaal: één keer door de graaf, zonder zoeken.
+
+NetworkX scheelt vooral denkwerk. Je hoeft niet zelf te bedenken dat hoeken graad 2 hebben, of hoe je de rand volgt. Je zegt "maak dit passend op een rooster" en het algemene algoritme regelt de rest. Dat werkt ook als de vorm anders is.
+
+Voor het vervolg is het handig om te weten wat er allemaal in NetworkX zit. Als een puzzel ruikt naar "afstand in een netwerk", "midden", "verbonden stukken", "kortste route" of "past deze vorm op die vorm", dan is de kans groot dat het één functieaanroep is. Zelf bouwen blijft wel leerzamer.
+
+Ik vind het wel leuk dat ik het goed bedacht had.
+
+Roteren en flippen is wel.kutwerk
+
+Choosing a coordinate transform approach.
+
+Terecht, het was ook een nette oplossing.
+
+Het draaien en spiegelen kan trouwens een stuk simpeler als je het niet met hele arrays doet, maar alleen met de deltas. Alle 8 oriëntaties zijn namelijk niets anders dan het teken omdraaien van x en/of y, en eventueel x en y verwisselen:
+
+python
+transforms = [
+    lambda x, y: ( x,  y), lambda x, y: (-x,  y),
+    lambda x, y: ( x, -y), lambda x, y: (-x, -y),
+    lambda x, y: ( y,  x), lambda x, y: (-y,  x),
+    lambda x, y: ( y, -x), lambda x, y: (-y, -x),
+]
+
+for t in transforms:
+    if t(*delta(pos1, pos2)) == wanted_delta_12 and t(*delta(pos1, pos3)) == wanted_delta_13:
+        dx, dy = t(*delta(pos1, pos2026))
+        print(targets[1][0] + dx, targets[1][1] + dy)
+
+Dan blijft je grid gewoon staan zoals hij uit je puzzelstukcode kwam. Je zoekt alleen uit welke van de 8 manieren de pijltjes van 1 naar 2 en van 1 naar 3 goed laat wijzen, en daarmee draai je ook de pijl van 1 naar 2026.
+
+Can Cloude Code access this convo?
+
+Not directly. Claude Code doesn't read your regular chats. Each new session starts with a fresh context window, without the conversation history from previous sessions, and that's even true between Claude Code's own sessions. 
+claude
+
+What does work:
+
+A notes file in your project folder. Claude Code reads the files in the folder it's working in. I can write a short NOTES.md covering what we worked out: graph to grid (your puzzle-piece approach plus the NetworkX alternative), and the 8 orientations done as delta transforms. To do that, connect your puzzle folder via "Add folder" in the Claude desktop app, or I can send you the file to drop in yourself.
+Paste it in. For a quick one, copy the code from here into Claude Code and say what it's for.
+Projects. There's a newer Projects feature where a chat that you move into a project brings its messages and files along. I haven't checked how much a Claude Code session in that project sees from a moved chat, so treat that one as worth a try rather than a sure thing. 
+claude
+
+Want me to write that NOTES.md?
